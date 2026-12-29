@@ -143,7 +143,56 @@ def create_app(test_config=None):
                     'INSERT INTO checklist_items (title) VALUES (?)',
                     [(title,) for title in DEFAULT_CHECKLIST_ITEMS],
                 )
+   
+    # Portfolio demonstration mode
+    if os.environ.get('DEMO_MODE') == '1':
+        demo_date = date.fromordinal(
+            date.today().toordinal() + 7
+        ).isoformat()
 
+        with get_db() as connection:
+            if connection.execute(
+                'SELECT COUNT(*) FROM applications'
+            ).fetchone()[0] == 0:
+                connection.executemany(
+                    '''INSERT INTO applications
+                       (company, position, status, deadline)
+                       VALUES (?, ?, ?, ?)''',
+                    [
+                        ('Demo Company A', 'Technology Analyst', 'Applied', demo_date),
+                        ('Demo Company B', 'Business Systems Analyst', 'Interviewing', demo_date),
+                        ('Demo Company C', 'Product Operations Analyst', 'Offer', None),
+                        ('Demo Company D', 'Data Analyst', 'Rejected', None),
+                    ],
+                )
+
+                application_id = connection.execute(
+                    'SELECT id FROM applications WHERE company = ?',
+                    ('Demo Company B',),
+                ).fetchone()[0]
+
+                connection.execute(
+                    '''INSERT INTO events
+                       (application_id, type, event_date, notes)
+                       VALUES (?, ?, ?, ?)''',
+                    (
+                        application_id,
+                        'Interview',
+                        demo_date,
+                        'Sample interview for portfolio demonstration.',
+                    ),
+                )
+
+        @app.before_request
+        def protect_demo_data():
+            if request.method not in ('GET', 'HEAD', 'OPTIONS'):
+                flash(
+                    'This is a read-only portfolio demonstration.',
+                    'error',
+                )
+                return redirect(url_for('index'))
+
+    
     def checklist_progress(connection):
         total, done = connection.execute(
             'SELECT COUNT(*), COALESCE(SUM(completed), 0) FROM checklist_items'
